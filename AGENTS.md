@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Clip/project state lives in a client-side React context (src/lib/clip-store.tsx) until the AI backend exists; why: front-end only for now, no fake processing.
+- Projects stay "awaiting_engine" and clip lists stay empty until a real engine fills them; why: the app must never pretend videos were processed.
