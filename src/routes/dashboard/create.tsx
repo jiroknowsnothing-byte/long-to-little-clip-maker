@@ -1,21 +1,23 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useRef, useState } from "react";
-import { CheckCircle2, Circle, Link2, Loader2, UploadCloud, X } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Cpu, Loader2, RotateCcw, Scissors, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { EngineNotice } from "@/components/cf/EngineNotice";
-import { useClipStore, formatBytes, type AspectRatio, type ClipLength } from "@/lib/clip-store";
+import { ClipList } from "@/components/cf/ClipList";
+import { useClipStore, formatBytes } from "@/lib/clip-store";
+import { formatTime, parseTime, validateRange } from "@/lib/clip-range";
 
 export const Route = createFileRoute("/dashboard/create")({
   head: () => ({
     meta: [
       { title: "Create Clips — ClipForge" },
-      { name: "description", content: "Upload a video or paste a link and let ClipForge find the best moments." },
+      { name: "description", content: "Trim, crop to 9:16 and export clips in your browser with FFmpeg.wasm." },
       { property: "og:title", content: "Create Clips — ClipForge" },
-      { property: "og:description", content: "Upload a video or paste a link and let ClipForge find the best moments." },
+      { property: "og:description", content: "Trim, crop to 9:16 and export clips in your browser." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -23,147 +25,152 @@ export const Route = createFileRoute("/dashboard/create")({
   component: CreatePage,
 });
 
-const lengths: ClipLength[] = [15, 30, 45, 60];
-const ratios: { value: AspectRatio; label: string; box: string }[] = [
-  { value: "9:16", label: "Vertical", box: "h-7 w-4" },
-  { value: "1:1", label: "Square", box: "h-6 w-6" },
-  { value: "4:5", label: "Portrait", box: "h-7 w-5" },
-  { value: "16:9", label: "Landscape", box: "h-4 w-7" },
-];
+type EngineState = "idle" | "loading" | "ready" | "error";
 
-type Step = "idle" | "reading" | "submitted";
+function TimeField({ id, label, value, onChange, onUsePlayhead }: { id: string; label: string; value: number; onChange: (n: number) => void; onUsePlayhead: () => void }) {
+  const [text, setText] = useState(formatTime(value));
+  useEffect(() => setText(formatTime(value)), [value]);
+  return (
+    <div>
+      <Label htmlFor={id} className="mb-2 block">{label}</Label>
+      <div className="flex gap-2">
+        <Input id={id} value={text} onChange={(e) => setText(e.target.value)}
+          onBlur={() => { const n = parseTime(text); if (Number.isNaN(n)) setText(formatTime(value)); else onChange(n); }}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+        <Button type="button" variant="secondary" onClick={onUsePlayhead}>Use playhead</Button>
+      </div>
+    </div>
+  );
+}
 
 function CreatePage() {
-  const { addProject } = useClipStore();
-  const navigate = useNavigate();
+  const { video, clips, setVideo, setDuration, addClip, reset } = useClipStore();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [url, setUrl] = useState("");
+  const videoRef = useRef<HTMLVideoElement>(null);
   const [drag, setDrag] = useState(false);
-  const [length, setLength] = useState<ClipLength>(30);
-  const [aspect, setAspect] = useState<AspectRatio>("9:16");
-  const [subs, setSubs] = useState(true);
-  const [step, setStep] = useState<Step>("idle");
+  const [range, setRange] = useState<[number, number]>([0, 0]);
+  const [vertical, setVertical] = useState(true);
+  const [engine, setEngine] = useState<EngineState>("idle");
+  const [engineError, setEngineError] = useState("");
+
+  const duration = video?.duration ?? 0;
+  const [start, end] = range;
+  const error = validateRange(start, end, duration);
+  const videoClips = video ? clips.filter((c) => c.videoName === video.name) : [];
+
+  const warmEngine = () => {
+    if (engine === "loading" || engine === "ready") return;
+    setEngine("loading");
+    import("@/lib/ffmpeg").then((m) => m.loadFFmpeg())
+      .then(() => setEngine("ready"))
+      .catch((e: unknown) => { setEngine("error"); setEngineError(e instanceof Error ? e.message : String(e)); });
+  };
 
   const pick = (f: File | undefined) => {
     if (!f) return;
     if (!f.type.startsWith("video/")) { toast.error("Please choose a video file (MP4, MOV, WebM)."); return; }
-    setFile(f); setUrl("");
+    setVideo(f); setRange([0, 0]); warmEngine();
   };
 
-  const validUrl = (() => { try { return /^https?:$/.test(new URL(url).protocol); } catch { return false; } })();
-  const canGenerate = (file || validUrl) && step === "idle";
-
-  const generate = async () => {
-    setStep("reading");
-    const sourceUrl = file ? URL.createObjectURL(file) : url;
-    await new Promise((r) => setTimeout(r, 600));
-    const p = addProject({
-      name: file ? file.name : url,
-      source: file ? "upload" : "url",
-      sourceUrl,
-      ...(file ? { sizeBytes: file.size } : {}),
-      clipLength: length, aspect, subtitles: subs,
-    });
-    setStep("submitted");
-    toast.success("Project saved. Waiting for the AI engine.");
-    navigate({ to: "/dashboard/results", search: { project: p.id } });
+  const onMeta = () => {
+    const d = videoRef.current?.duration ?? 0;
+    if (!Number.isFinite(d) || d <= 0) { toast.error("Your browser couldn't read this video's duration."); return; }
+    setDuration(d); setRange([0, Math.min(d, 30)]);
   };
 
-  const steps = [
-    { label: "Video added", done: !!(file || validUrl) },
-    { label: "Settings chosen", done: !!(file || validUrl) },
-    { label: "Project submitted", done: step === "submitted", active: step === "reading" },
-    { label: "AI finds best moments", done: false, pending: true },
-    { label: "Clips ready", done: false, pending: true },
-  ];
+  const playhead = () => videoRef.current?.currentTime ?? 0;
+  const clamp = (n: number) => Math.max(0, Math.min(duration, n));
+  const seek = (t: number) => { if (videoRef.current) videoRef.current.currentTime = t; };
+
+  const exportNow = () => {
+    if (error) return;
+    addClip(start, end, vertical);
+    toast.success("Clip added to the export queue.");
+  };
+
+  const doReset = () => { reset(); setRange([0, 0]); if (inputRef.current) inputRef.current.value = ""; };
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight">Create Clips</h1>
-          <p className="mt-1 text-muted-foreground">Upload a long video and choose how your shorts should look.</p>
+          <p className="mt-1 text-muted-foreground">Everything runs on your device. Your video is never uploaded.</p>
         </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="engine-status">
+          <Cpu className="h-4 w-4 text-primary" />
+          {engine === "idle" && "Video engine loads when you add a video"}
+          {engine === "loading" && <><Loader2 className="h-3 w-3 animate-spin" /> Loading video engine (~30 MB, once)…</>}
+          {engine === "ready" && <><CheckCircle2 className="h-3 w-3 text-accent" /> Video engine ready</>}
+          {engine === "error" && <span className="text-destructive">Video engine failed to load</span>}
+        </div>
+      </div>
 
-        <div
-          role="button" tabIndex={0} aria-label="Upload video"
+      {engine === "error" && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <p className="font-medium">FFmpeg couldn't load: {engineError}</p>
+          <p className="mt-1 text-muted-foreground">It downloads from a free public CDN (jsDelivr) the first time. Check your connection or ad blocker, then retry.</p>
+          <Button size="sm" variant="secondary" className="mt-3" onClick={() => { setEngine("idle"); setTimeout(warmEngine); }}>Retry</Button>
+        </div>
+      )}
+
+      {!video ? (
+        <div role="button" tabIndex={0} aria-label="Upload video"
           onClick={() => inputRef.current?.click()}
           onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]); }}
-          className={`glass cursor-pointer rounded-2xl border-2 border-dashed p-10 text-center transition-all ${drag ? "border-primary bg-primary/10 shadow-glow" : "hover:border-primary/50"}`}
-        >
-          <input ref={inputRef} type="file" accept="video/*" className="hidden" data-testid="file-input" onChange={(e) => pick(e.target.files?.[0])} />
-          {file ? (
-            <div className="flex items-center justify-center gap-3">
-              <CheckCircle2 className="h-6 w-6 text-accent" />
-              <div className="text-left"><p className="font-medium">{file.name}</p><p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p></div>
-              <Button size="icon" variant="ghost" aria-label="Remove file" onClick={(e) => { e.stopPropagation(); setFile(null); }}><X /></Button>
-            </div>
-          ) : (
-            <>
-              <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-primary/15 text-primary"><UploadCloud className="h-7 w-7" /></div>
-              <p className="font-medium">Drag & drop your video here</p>
-              <p className="mt-1 text-sm text-muted-foreground">or click to browse · MP4, MOV, WebM</p>
-            </>
-          )}
+          className={`glass cursor-pointer rounded-2xl border-2 border-dashed p-14 text-center transition-all ${drag ? "border-primary bg-primary/10 shadow-glow" : "hover:border-primary/50"}`}>
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-primary/15 text-primary"><UploadCloud className="h-7 w-7" /></div>
+          <p className="font-medium">Drag & drop your video here</p>
+          <p className="mt-1 text-sm text-muted-foreground">or click to browse · MP4, MOV, WebM · best under ~1 GB</p>
         </div>
-
-        <div className="glass rounded-2xl p-5">
-          <Label htmlFor="url" className="mb-2 flex items-center gap-2"><Link2 className="h-4 w-4" /> Or paste a video URL</Label>
-          <Input id="url" placeholder="https://youtube.com/watch?v=..." value={url} onChange={(e) => { setUrl(e.target.value); if (e.target.value) setFile(null); }} />
-          {url && !validUrl && <p className="mt-2 text-xs text-destructive">Enter a full link starting with https://</p>}
-        </div>
-
-        <div className="glass space-y-6 rounded-2xl p-5">
-          <div>
-            <p className="mb-3 text-sm font-medium">Clip length</p>
-            <div className="grid grid-cols-4 gap-2">
-              {lengths.map((l) => (
-                <button key={l} onClick={() => setLength(l)} aria-pressed={length === l}
-                  className={`rounded-xl border py-3 text-sm font-medium transition-all ${length === l ? "border-primary bg-primary/15 text-foreground shadow-glow" : "text-muted-foreground hover:border-primary/40"}`}>{l}s</button>
-              ))}
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="glass space-y-4 rounded-2xl p-4">
+            <div className="relative overflow-hidden rounded-xl bg-muted">
+              <video ref={videoRef} src={video.url} controls onLoadedMetadata={onMeta} className="max-h-[480px] w-full" data-testid="source-video" />
             </div>
-          </div>
-          <div>
-            <p className="mb-3 text-sm font-medium">Aspect ratio</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {ratios.map((r) => (
-                <button key={r.value} onClick={() => setAspect(r.value)} aria-pressed={aspect === r.value}
-                  className={`flex flex-col items-center gap-2 rounded-xl border py-3 text-xs transition-all ${aspect === r.value ? "border-primary bg-primary/15 shadow-glow" : "text-muted-foreground hover:border-primary/40"}`}>
-                  <span className={`rounded-sm border-2 border-current ${r.box}`} />{r.value} · {r.label}
-                </button>
-              ))}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm">
+              <p className="truncate font-medium">{video.name}</p>
+              <p className="shrink-0 text-muted-foreground"><span data-testid="video-duration">{duration ? formatTime(duration) : "…"}</span> · {formatBytes(video.sizeBytes)}</p>
             </div>
+            {duration > 0 && (
+              <div className="space-y-2">
+                <Slider min={0} max={duration} step={0.1} value={range} minStepsBetweenThumbs={1}
+                  onValueChange={(v) => { const [a = 0, b = 0] = v; if (a !== start) seek(a); else if (b !== end) seek(b); setRange([a, b]); }} aria-label="Clip range" />
+                <div className="flex justify-between text-xs text-muted-foreground"><span>0:00.0</span><span>{formatTime(duration)}</span></div>
+              </div>
+            )}
           </div>
-          <div className="flex items-center justify-between">
-            <div><Label htmlFor="subs">Subtitles</Label><p className="text-xs text-muted-foreground">Burn animated captions into each clip</p></div>
-            <Switch id="subs" checked={subs} onCheckedChange={setSubs} />
+
+          <div className="glass space-y-5 rounded-2xl p-5">
+            <TimeField id="start" label="Start time" value={start} onChange={(n) => setRange([clamp(n), end])} onUsePlayhead={() => setRange([clamp(playhead()), end])} />
+            <TimeField id="end" label="End time" value={end} onChange={(n) => setRange([start, clamp(n)])} onUsePlayhead={() => setRange([start, clamp(playhead())])} />
+            <p className="text-sm text-muted-foreground">Clip length: <span className="font-medium text-foreground">{Math.max(0, end - start).toFixed(1)}s</span></p>
+            <div className="flex items-center justify-between">
+              <div><Label htmlFor="vertical">Crop to vertical 9:16</Label><p className="text-xs text-muted-foreground">Center crop, 720×1280 MP4</p></div>
+              <Switch id="vertical" checked={vertical} onCheckedChange={setVertical} />
+            </div>
+            {error && duration > 0 && <p className="text-xs text-destructive">{error}</p>}
+            <Button size="lg" disabled={!!error} onClick={exportNow} className="w-full bg-brand shadow-glow"><Scissors /> Export clip</Button>
+            <Button variant="outline" className="w-full" onClick={doReset}><RotateCcw /> Clear video & reset</Button>
+            <p className="text-[11px] text-muted-foreground">Encoding runs on your computer, so it takes roughly 1–3× the clip's length. Keep this tab open.</p>
           </div>
         </div>
+      )}
+      <input ref={inputRef} type="file" accept="video/*" className="hidden" data-testid="file-input" onChange={(e) => pick(e.target.files?.[0])} />
 
-        <Button size="lg" disabled={!canGenerate} onClick={generate} className="w-full bg-brand shadow-glow">
-          {step === "reading" ? <><Loader2 className="animate-spin" /> Submitting…</> : "Generate Clips"}
-        </Button>
-      </div>
-
-      <aside className="space-y-4 lg:pt-[76px]">
-        <div className="glass rounded-2xl p-5">
-          <p className="mb-4 text-sm font-medium">Progress</p>
-          <ol className="space-y-3">
-            {steps.map((s) => (
-              <li key={s.label} className="flex items-center gap-3 text-sm">
-                {s.done ? <CheckCircle2 className="h-4 w-4 text-accent" /> : s.active ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
-                <span className={s.done ? "" : "text-muted-foreground"}>{s.label}</span>
-                {s.pending && <span className="ml-auto text-[10px] uppercase tracking-wide text-muted-foreground">Not connected</span>}
-              </li>
-            ))}
-          </ol>
+      {video && (
+        <div>
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-sm font-medium">Clips from this video ({videoClips.length})</p>
+            {videoClips.length > 0 && <Link to="/dashboard/results" className="text-sm text-primary hover:underline">Open results</Link>}
+          </div>
+          {videoClips.length ? <ClipList clips={videoClips} /> : <p className="text-sm text-muted-foreground">Set a start and end time, then press Export clip. You can make as many clips as you like.</p>}
         </div>
-        <EngineNotice />
-      </aside>
+      )}
     </div>
   );
 }

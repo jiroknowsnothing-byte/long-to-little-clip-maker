@@ -83,11 +83,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "ClipForge — AI Video Clipping" },
-      { name: "description", content: "ClipForge uses AI to find the best moments in long videos and turn them into viral shorts." },
+      { title: "ClipForge — Free Browser Video Clipper" },
+      { name: "description", content: "Trim, crop to 9:16 and export clips for free, entirely in your browser." },
       
-      { property: "og:title", content: "ClipForge — AI Video Clipping" },
-      { property: "og:description", content: "Turn long videos into viral clips with AI." },
+      { property: "og:title", content: "ClipForge — Free Browser Video Clipper" },
+      { property: "og:description", content: "Free in-browser video clipping." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       

@@ -7,9 +7,9 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "ClipForge — Turn Long Videos Into Viral Clips" },
-      { name: "description", content: "AI finds the best moments in your long videos and turns them into ready-to-post shorts." },
+      { name: "description", content: "Free, in-browser video clipping. Trim, crop to 9:16 and export shorts. Your video never leaves your device." },
       { property: "og:title", content: "ClipForge — Turn Long Videos Into Viral Clips" },
-      { property: "og:description", content: "AI finds the best moments in your long videos and turns them into shorts." },
+      { property: "og:description", content: "Free, in-browser video clipping. Your video never leaves your device." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -18,18 +18,16 @@ export const Route = createFileRoute("/")({
 });
 
 const features = [
-  { icon: Sparkles, title: "AI moment detection", text: "Finds hooks, punchlines and key insights across hours of footage." },
-  { icon: Crop, title: "Smart reframing", text: "Keeps the speaker centered in 9:16, 1:1, 4:5 or 16:9." },
-  { icon: Captions, title: "Animated subtitles", text: "Word-by-word captions styled for TikTok, Reels and Shorts." },
-  { icon: Gauge, title: "Virality score", text: "Each clip gets a score so you post the strongest ones first." },
-  { icon: Scissors, title: "Precise lengths", text: "Choose 15, 30, 45 or 60 second clips for every platform." },
-  { icon: Wand2, title: "One-click export", text: "Download clips in HD, ready to upload anywhere." },
+  { icon: Scissors, title: "Frame-accurate trimming", text: "Pick exact start and end times, and make as many clips as you like from one video." },
+  { icon: Crop, title: "Vertical 9:16 crop", text: "Center-crop any video to 1080x1920-ready vertical for TikTok, Reels and Shorts." },
+  { icon: Gauge, title: "Runs on your device", text: "Processing uses FFmpeg inside your browser. Nothing is uploaded to a server." },
+  { icon: Wand2, title: "MP4 export", text: "Download each finished clip as a standard MP4 file." },
+  { icon: Captions, title: "Live progress", text: "See real encoding progress for every clip as it renders." },
+  { icon: Sparkles, title: "AI highlights (later)", text: "Automatic highlight detection is planned. Today you choose the moments." },
 ];
 
 const plans = [
-  { name: "Free", price: "$0", note: "forever", items: ["60 upload minutes / month", "720p exports", "Auto subtitles", "ClipForge watermark"], cta: "Start free", featured: false },
-  { name: "Pro", price: "$29", note: "per month", items: ["600 upload minutes / month", "1080p exports, no watermark", "Custom subtitle styles", "Virality scores"], cta: "Go Pro", featured: true },
-  { name: "Studio", price: "$79", note: "per month", items: ["2,000 upload minutes / month", "4K exports", "Brand kits & team seats", "Priority processing"], cta: "Choose Studio", featured: false },
+  { name: "Free", price: "$0", note: "forever", items: ["Unlimited clips", "Trim and 9:16 crop", "MP4 downloads", "No uploads, no account"], cta: "Start clipping", featured: true },
 ];
 
 function Landing() {
@@ -52,13 +50,13 @@ function Landing() {
 
       <section className="relative z-10 mx-auto max-w-4xl px-6 pb-24 pt-20 text-center">
         <div className="animate-fade-up mx-auto mb-6 inline-flex items-center gap-2 rounded-full glass px-4 py-1.5 text-xs text-muted-foreground">
-          <Sparkles className="h-3.5 w-3.5 text-primary" /> AI-powered video clipping
+          <Sparkles className="h-3.5 w-3.5 text-primary" /> Free · runs in your browser
         </div>
         <h1 className="animate-fade-up font-display text-5xl font-bold leading-[1.05] tracking-tight md:text-7xl">
           Turn Long Videos Into <span className="text-brand">Viral Clips</span>
         </h1>
         <p className="animate-fade-up mx-auto mt-6 max-w-2xl text-lg text-muted-foreground [animation-delay:120ms]">
-          Upload a podcast, stream or webinar. ClipForge's AI finds the most engaging moments and turns them into captioned, perfectly framed shorts.
+          Open a podcast, stream or webinar, pick your best moments and export vertical shorts. Everything is processed on your own device.
         </p>
         <div className="animate-fade-up mt-10 flex flex-wrap justify-center gap-3 [animation-delay:220ms]">
           <Button asChild size="lg" className="bg-brand shadow-glow transition-transform hover:scale-[1.03]">
@@ -80,7 +78,7 @@ function Landing() {
               <div className="absolute inset-y-0 left-[63%] w-[11%] rounded bg-primary/70" />
               <div className="absolute inset-y-0 left-[84%] w-[6%] rounded bg-accent/70" />
             </div>
-            <p className="pt-3 text-left text-xs text-muted-foreground">Illustration: highlighted segments become individual clips.</p>
+            <p className="pt-3 text-left text-xs text-muted-foreground">Illustration: the segments you pick become individual clips.</p>
           </div>
         </div>
       </section>
@@ -100,12 +98,12 @@ function Landing() {
       </section>
 
       <section id="pricing" className="relative z-10 mx-auto max-w-6xl px-6 py-24">
-        <h2 className="text-center font-display text-4xl font-bold tracking-tight">Simple pricing</h2>
-        <p className="mx-auto mt-3 max-w-xl text-center text-muted-foreground">Start free. Upgrade when you're ready to scale.</p>
-        <div className="mt-14 grid gap-5 md:grid-cols-3">
+        <h2 className="text-center font-display text-4xl font-bold tracking-tight">Completely free</h2>
+        <p className="mx-auto mt-3 max-w-xl text-center text-muted-foreground">No plans, no limits, no sign-up.</p>
+        <div className="mt-14 grid gap-5 max-w-sm mx-auto">
           {plans.map((p) => (
             <div key={p.name} className={`glass relative flex flex-col rounded-2xl p-7 ${p.featured ? "border-primary/50 shadow-glow" : ""}`}>
-              {p.featured && <span className="absolute -top-3 left-7 rounded-full bg-brand px-3 py-0.5 text-xs font-medium">Most popular</span>}
+              {p.featured && <span className="absolute -top-3 left-7 rounded-full bg-brand px-3 py-0.5 text-xs font-medium">Free forever</span>}
               <h3 className="font-display text-lg font-semibold">{p.name}</h3>
               <div className="mt-4 flex items-baseline gap-1.5"><span className="font-display text-4xl font-bold">{p.price}</span><span className="text-sm text-muted-foreground">{p.note}</span></div>
               <ul className="mt-6 flex-1 space-y-3 text-sm">

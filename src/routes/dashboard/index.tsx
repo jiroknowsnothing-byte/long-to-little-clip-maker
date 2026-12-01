@@ -19,19 +19,21 @@ export const Route = createFileRoute("/dashboard/")({
 });
 
 function Overview() {
-  const { projects, clips } = useClipStore();
-  const storage = projects.reduce((n, p) => n + (p.sizeBytes ?? 0), 0);
+  const { video, clips } = useClipStore();
+  const done = clips.filter((c) => c.status === "done");
+  const seconds = done.reduce((n, c) => n + (c.end - c.start), 0);
+  const bytes = done.reduce((n, c) => n + (c.sizeBytes ?? 0), 0);
   const stats = [
-    { label: "Projects", value: String(projects.length), icon: FolderOpen },
-    { label: "Clips generated", value: String(clips.length), icon: Film },
-    { label: "Minutes used", value: "0 / 60", icon: Clock },
-    { label: "Uploaded this session", value: storage ? formatBytes(storage) : "0 MB", icon: HardDrive },
+    { label: "Video open", value: video ? "1" : "0", icon: FolderOpen },
+    { label: "Clips exported", value: String(done.length), icon: Film },
+    { label: "Seconds exported", value: seconds.toFixed(0), icon: Clock },
+    { label: "Export size", value: bytes ? formatBytes(bytes) : "0 MB", icon: HardDrive },
   ];
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <div>
         <h1 className="font-display text-3xl font-bold tracking-tight">Overview</h1>
-        <p className="mt-1 text-muted-foreground">Your usage and recent projects.</p>
+        <p className="mt-1 text-muted-foreground">This session. Nothing leaves your device.</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
@@ -42,27 +44,17 @@ function Overview() {
         ))}
       </div>
       <div className="glass rounded-2xl p-6">
-        <h2 className="font-display text-lg font-semibold">Recent projects</h2>
-        {projects.length === 0 ? (
+        <h2 className="font-display text-lg font-semibold">Current video</h2>
+        {!video ? (
           <div className="py-12 text-center">
-            <p className="text-muted-foreground">No projects yet. Upload a video to get started.</p>
+            <p className="text-muted-foreground">No video open. Add one to start clipping.</p>
             <Button asChild className="mt-4 bg-brand"><Link to="/dashboard/create">Create clips</Link></Button>
           </div>
         ) : (
-          <ul className="mt-4 divide-y">
-            {projects.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-4 py-3">
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{p.name}</p>
-                  <p className="text-xs text-muted-foreground">{p.clipLength}s clips · {p.aspect} · {new Date(p.createdAt).toLocaleString()}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <Badge variant="secondary">Awaiting AI engine</Badge>
-                  <Button asChild size="sm" variant="ghost"><Link to="/dashboard/results" search={{ project: p.id }}>Open</Link></Button>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+            <div className="min-w-0"><p className="truncate font-medium">{video.name}</p><p className="text-xs text-muted-foreground">{formatBytes(video.sizeBytes)}</p></div>
+            <div className="flex shrink-0 items-center gap-3"><Badge variant="secondary">{clips.length} clip(s)</Badge><Button asChild size="sm" variant="ghost"><Link to="/dashboard/create">Open</Link></Button></div>
+          </div>
         )}
       </div>
     </div>

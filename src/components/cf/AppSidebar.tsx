@@ -41,7 +41,7 @@ export function AppSidebar() {
         <SidebarFooter className="p-4">
           <div className="glass rounded-xl p-4 text-xs">
             <p className="font-medium">Free plan</p>
-            <p className="mt-1 text-muted-foreground">60 upload minutes / month</p>
+            <p className="mt-1 text-muted-foreground">Unlimited · processed on your device</p>
           </div>
         </SidebarFooter>
       )}

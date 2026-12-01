@@ -1,51 +1,79 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 
-export type AspectRatio = "9:16" | "1:1" | "16:9" | "4:5";
-export type ClipLength = 15 | 30 | 45 | 60;
-
-// A project is a submitted request. No AI processing runs yet, so status stays "awaiting_engine".
-export interface Project {
-  id: string;
-  name: string;
-  source: "upload" | "url";
-  sourceUrl: string;
-  sizeBytes?: number;
-  clipLength: ClipLength;
-  aspect: AspectRatio;
-  subtitles: boolean;
-  createdAt: number;
-  status: "awaiting_engine";
-}
+// Everything lives in memory in the browser. Clips are real FFmpeg.wasm exports.
+export interface SourceVideo { file: File; url: string; name: string; sizeBytes: number; duration: number }
 
 export interface Clip {
   id: string;
-  projectId: string;
-  title: string;
-  durationSec: number;
-  videoUrl: string;
-  subtitle: string;
+  videoName: string;
+  start: number;
+  end: number;
+  vertical: boolean;
+  status: "queued" | "processing" | "done" | "error";
+  progress: number;
+  url?: string;
+  sizeBytes?: number;
+  error?: string;
+  createdAt: number;
 }
 
 interface Store {
-  projects: Project[];
+  video: SourceVideo | null;
   clips: Clip[];
-  addProject: (p: Omit<Project, "id" | "createdAt" | "status">) => Project;
-  removeProject: (id: string) => void;
+  setVideo: (file: File) => void;
+  setDuration: (d: number) => void;
+  addClip: (start: number, end: number, vertical: boolean) => void;
+  removeClip: (id: string) => void;
+  reset: () => void;
 }
 
 const Ctx = createContext<Store | null>(null);
 
 export function ClipStoreProvider({ children }: { children: ReactNode }) {
-  const [projects, setProjects] = useState<Project[]>([]);
-  // Filled by the AI backend once it is connected.
-  const [clips] = useState<Clip[]>([]);
-  const addProject: Store["addProject"] = (p) => {
-    const project: Project = { ...p, id: crypto.randomUUID(), createdAt: Date.now(), status: "awaiting_engine" };
-    setProjects((prev) => [project, ...prev]);
-    return project;
+  const [video, setVideoState] = useState<SourceVideo | null>(null);
+  const [clips, setClips] = useState<Clip[]>([]);
+  const clipsRef = useRef<Clip[]>([]);
+  clipsRef.current = clips;
+
+  const patch = (id: string, p: Partial<Clip>) => setClips((prev) => prev.map((c) => (c.id === id ? { ...c, ...p } : c)));
+
+  const clearClips = () => {
+    clipsRef.current.forEach((c) => c.url && URL.revokeObjectURL(c.url));
+    setClips([]);
   };
-  const removeProject = (id: string) => setProjects((prev) => prev.filter((x) => x.id !== id));
-  return <Ctx.Provider value={{ projects, clips, addProject, removeProject }}>{children}</Ctx.Provider>;
+
+  const setVideo: Store["setVideo"] = (file) => {
+    setVideoState((prev) => { if (prev) URL.revokeObjectURL(prev.url); return { file, url: URL.createObjectURL(file), name: file.name, sizeBytes: file.size, duration: 0 }; });
+  };
+
+  const setDuration = (d: number) => setVideoState((v) => (v ? { ...v, duration: d } : v));
+
+  const addClip: Store["addClip"] = (start, end, vertical) => {
+    if (!video) return;
+    const id = crypto.randomUUID();
+    const file = video.file;
+    setClips((prev) => [{ id, videoName: video.name, start, end, vertical, status: "queued", progress: 0, createdAt: Date.now() }, ...prev]);
+    void import("./ffmpeg").then(({ exportClip }) =>
+      exportClip(file, { start, end, vertical }, (p) => patch(id, { status: "processing", progress: p })),
+    ).then((blob) => {
+      patch(id, { status: "done", progress: 1, url: URL.createObjectURL(blob), sizeBytes: blob.size });
+    }).catch((e: unknown) => {
+      patch(id, { status: "error", error: e instanceof Error ? e.message : "Export failed" });
+    });
+  };
+
+  const removeClip = (id: string) => setClips((prev) => {
+    const c = prev.find((x) => x.id === id); if (c?.url) URL.revokeObjectURL(c.url);
+    return prev.filter((x) => x.id !== id);
+  });
+
+  const reset = () => {
+    setVideoState((prev) => { if (prev) URL.revokeObjectURL(prev.url); return null; });
+    clearClips();
+    void import("./ffmpeg").then((m) => m.forgetInput());
+  };
+
+  return <Ctx.Provider value={{ video, clips, setVideo, setDuration, addClip, removeClip, reset }}>{children}</Ctx.Provider>;
 }
 
 export function useClipStore() {
@@ -58,4 +86,9 @@ export function formatBytes(n?: number) {
   if (!n) return "—";
   const mb = n / 1024 / 1024;
   return mb > 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb.toFixed(1)} MB`;
+}
+
+export function clipFileName(c: Clip) {
+  const base = c.videoName.replace(/\.[^.]+$/, "").replace(/[^a-z0-9-_]+/gi, "-").slice(0, 40) || "clip";
+  return `${base}_${c.start.toFixed(1)}-${c.end.toFixed(1)}s${c.vertical ? "_9x16" : ""}.mp4`;
 }
