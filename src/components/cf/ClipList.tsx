@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { clipFileName, formatBytes, useClipStore, type Clip } from "@/lib/clip-store";
 import { formatTime } from "@/lib/clip-range";
+import { SubtitleTrack } from "./SubtitleTrack";
+import { subtitleText } from "@/lib/moments";
 
 function ClipCard({ clip }: { clip: Clip }) {
   const { removeClip } = useClipStore();
@@ -11,7 +13,7 @@ function ClipCard({ clip }: { clip: Clip }) {
     <div className="glass overflow-hidden rounded-2xl" data-testid="clip-card">
       <div className={`relative bg-muted ${clip.vertical ? "aspect-[9/16]" : "aspect-video"}`}>
         {clip.status === "done" && clip.url ? (
-          <video src={clip.url} controls preload="metadata" className="h-full w-full object-contain" />
+          <video src={clip.url} controls preload="metadata" className="h-full w-full object-contain"><SubtitleTrack captions={clip.captions ?? []} /></video>
         ) : clip.status === "error" ? (
           <div className="grid h-full place-items-center p-4 text-center text-xs text-destructive"><div><AlertTriangle className="mx-auto mb-2 h-5 w-5" />{clip.error}</div></div>
         ) : (
@@ -33,6 +35,10 @@ function ClipCard({ clip }: { clip: Clip }) {
           {clip.status === "done" && clip.url && (
             <Button asChild size="icon" variant="secondary"><a href={clip.url} download={clipFileName(clip)} aria-label="Download clip"><Download /></a></Button>
           )}
+          {clip.status === "done" && !!clip.captions?.length && <Button size="icon" variant="ghost" aria-label="Download subtitles" title="Download SRT subtitles" onClick={() => {
+            const url = URL.createObjectURL(new Blob([subtitleText(clip.captions ?? [])], { type: "application/x-subrip" }));
+            const link = document.createElement("a"); link.href = url; link.download = clipFileName(clip).replace(/\.mp4$/, ".srt"); link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}><Download /></Button>}
           <Button size="icon" variant="ghost" aria-label="Remove clip" onClick={() => removeClip(clip.id)} disabled={clip.status === "processing" || clip.status === "queued"}><Trash2 /></Button>
         </div>
       </div>

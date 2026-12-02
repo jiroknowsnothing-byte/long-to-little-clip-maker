@@ -30,5 +30,9 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- Clip/project state lives in a client-side React context (src/lib/clip-store.tsx) until the AI backend exists; why: front-end only for now, no fake processing.
-- Projects stay "awaiting_engine" and clip lists stay empty until a real engine fills them; why: the app must never pretend videos were processed.
+- Session video, transcript, suggestions and clip state live in the React clip context; why: processing and data remain on the device without a persistence service.
+- FFmpeg jobs share one serialized browser-worker queue, including audio extraction and cleanup; why: the WASM filesystem and input cannot be changed during another job.
+- AI runs in a disposable browser worker with single-thread ONNX WASM; why: static hosts need neither server inference nor cross-origin isolation headers.
+- Rank transcript passages with a real zero-shot classifier and preserve recognised sentence boundaries; why: scores must come from model inference, not fabricated analytics.
+- Export edited captions as MP4 soft subtitle tracks, browser VTT previews and SRT downloads; why: FFmpeg's default core lacks fonts for reliable burned-in subtitles.
+- Prerender every content route and deploy only client HTML/assets to static hosts; why: static hosting must not require the generated build-time server bundle.

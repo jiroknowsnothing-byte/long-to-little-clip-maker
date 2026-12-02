@@ -4,7 +4,17 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { AppSidebar } from "@/components/cf/AppSidebar";
 
-export const Route = createFileRoute("/dashboard")({ component: DashboardLayout });
+export const Route = createFileRoute("/dashboard")({
+  head: () => ({ meta: [
+    { title: "Video Workspace — ClipForge" },
+    { name: "description", content: "Your free local video clipping, AI moments and subtitle workspace." },
+    { property: "og:title", content: "Video Workspace — ClipForge" },
+    { property: "og:description", content: "Free local video clipping, AI moments and editable subtitles." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary" },
+  ] }),
+  component: DashboardLayout,
+});
 
 function DashboardLayout() {
   return (

@@ -10,9 +10,15 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  vite: {
+    optimizeDeps: { exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/util", "@huggingface/transformers"] },
+    worker: { format: "es" },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    pages: ["/", "/dashboard", "/dashboard/create", "/dashboard/results", "/dashboard/clips", "/dashboard/settings"].map((path) => ({ path })),
+    prerender: { enabled: true, autoStaticPathsDiscovery: false },
   },
 });

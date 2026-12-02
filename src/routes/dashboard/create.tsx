@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Cpu, Loader2, RotateCcw, Scissors, UploadCloud } from "lucide-react";
+import { CheckCircle2, Cpu, Link2, Loader2, RotateCcw, Scissors, UploadCloud, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,14 +10,17 @@ import { Switch } from "@/components/ui/switch";
 import { ClipList } from "@/components/cf/ClipList";
 import { useClipStore, formatBytes } from "@/lib/clip-store";
 import { formatTime, parseTime, validateRange } from "@/lib/clip-range";
+import { BestMoments } from "@/components/cf/BestMoments";
+import { SubtitleTrack } from "@/components/cf/SubtitleTrack";
+import { fetchVideoUrl } from "@/lib/video-url";
 
 export const Route = createFileRoute("/dashboard/create")({
   head: () => ({
     meta: [
       { title: "Create Clips — ClipForge" },
-      { name: "description", content: "Trim, crop to 9:16 and export clips in your browser with FFmpeg.wasm." },
+      { name: "description", content: "Find AI Best Moments, edit automatic subtitles, trim and export videos entirely on your device." },
       { property: "og:title", content: "Create Clips — ClipForge" },
-      { property: "og:description", content: "Trim, crop to 9:16 and export clips in your browser." },
+      { property: "og:description", content: "Local AI moments, automatic subtitles and free browser video exports." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -44,7 +47,7 @@ function TimeField({ id, label, value, onChange, onUsePlayhead }: { id: string; 
 }
 
 function CreatePage() {
-  const { video, clips, setVideo, setDuration, addClip, reset } = useClipStore();
+  const { video, clips, captions, setVideo, setDuration, addClip, reset } = useClipStore();
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [drag, setDrag] = useState(false);
@@ -52,6 +55,13 @@ function CreatePage() {
   const [vertical, setVertical] = useState(true);
   const [engine, setEngine] = useState<EngineState>("idle");
   const [engineError, setEngineError] = useState("");
+  const [subtitles, setSubtitles] = useState(true);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [urlBusy, setUrlBusy] = useState(false);
+  const [urlError, setUrlError] = useState("");
+  const urlAbort = useRef<AbortController | null>(null);
+  const previewEnd = useRef<number | null>(null);
+  useEffect(() => () => urlAbort.current?.abort(), []);
 
   const duration = video?.duration ?? 0;
   const [start, end] = range;
@@ -69,7 +79,20 @@ function CreatePage() {
   const pick = (f: File | undefined) => {
     if (!f) return;
     if (!f.type.startsWith("video/")) { toast.error("Please choose a video file (MP4, MOV, WebM)."); return; }
+    urlAbort.current?.abort(); setUrlError(""); previewEnd.current = null;
     setVideo(f); setRange([0, 0]); warmEngine();
+  };
+
+  const loadUrl = async () => {
+    if (urlBusy) return;
+    setUrlBusy(true); setUrlError("");
+    const controller = new AbortController(); urlAbort.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 120000);
+    try {
+      const file = await fetchVideoUrl(videoUrl, controller.signal);
+      if (!controller.signal.aborted) pick(file);
+    } catch (e) { setUrlError(e instanceof Error ? e.message : String(e)); }
+    finally { clearTimeout(timeout); setUrlBusy(false); }
   };
 
   const onMeta = () => {
@@ -84,11 +107,11 @@ function CreatePage() {
 
   const exportNow = () => {
     if (error) return;
-    addClip(start, end, vertical);
+    addClip(start, end, vertical, subtitles);
     toast.success("Clip added to the export queue.");
   };
 
-  const doReset = () => { reset(); setRange([0, 0]); if (inputRef.current) inputRef.current.value = ""; };
+  const doReset = () => { urlAbort.current?.abort(); previewEnd.current = null; reset(); setRange([0, 0]); if (inputRef.current) inputRef.current.value = ""; };
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -110,11 +133,12 @@ function CreatePage() {
         <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
           <p className="font-medium">FFmpeg couldn't load: {engineError}</p>
           <p className="mt-1 text-muted-foreground">It downloads from a free public CDN (jsDelivr) the first time. Check your connection or ad blocker, then retry.</p>
-          <Button size="sm" variant="secondary" className="mt-3" onClick={() => { setEngine("idle"); setTimeout(warmEngine); }}>Retry</Button>
+          <Button size="sm" variant="secondary" className="mt-3" onClick={warmEngine}>Retry</Button>
         </div>
       )}
 
       {!video ? (
+        <div className="space-y-4">
         <div role="button" tabIndex={0} aria-label="Upload video"
           onClick={() => inputRef.current?.click()}
           onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
@@ -126,11 +150,24 @@ function CreatePage() {
           <p className="font-medium">Drag & drop your video here</p>
           <p className="mt-1 text-sm text-muted-foreground">or click to browse · MP4, MOV, WebM · best under ~1 GB</p>
         </div>
+        <form className="space-y-2 border-t pt-4" onSubmit={(e) => { e.preventDefault(); void loadUrl(); }}>
+          <Label htmlFor="video-url">Or paste a direct video URL</Label>
+          <div className="flex flex-wrap gap-2">
+            <Input id="video-url" type="url" placeholder="https://example.com/video.mp4" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} disabled={urlBusy} className="min-w-0 flex-1" required />
+            <Button type="submit" disabled={urlBusy || !videoUrl.trim()}>{urlBusy ? <Loader2 className="animate-spin" /> : <Link2 />}{urlBusy ? "Downloading…" : "Open URL"}</Button>
+            {urlBusy && <Button type="button" variant="outline" onClick={() => urlAbort.current?.abort()}><X /> Cancel</Button>}
+          </div>
+          <p className="text-xs text-muted-foreground">Public HTTPS video files only. The host must permit browser access. No YouTube pages, login, DRM, paywalls or streaming playlists.</p>
+          {urlError && <p role="alert" className="break-words text-sm text-destructive">{urlError}</p>}
+        </form>
+        </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="glass space-y-4 rounded-2xl p-4">
             <div className="relative overflow-hidden rounded-xl bg-muted">
-              <video ref={videoRef} src={video.url} controls onLoadedMetadata={onMeta} className="max-h-[480px] w-full" data-testid="source-video" />
+              <video ref={videoRef} src={video.url} controls onLoadedMetadata={onMeta} onError={() => toast.error("This video cannot be decoded by your browser. Try an unprotected MP4 with H.264 video and AAC audio.")} onTimeUpdate={() => {
+                if (previewEnd.current !== null && videoRef.current && videoRef.current.currentTime >= previewEnd.current) { videoRef.current.pause(); previewEnd.current = null; }
+              }} className="max-h-[480px] w-full" data-testid="source-video"><SubtitleTrack captions={captions} /></video>
             </div>
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm">
               <p className="truncate font-medium">{video.name}</p>
@@ -154,6 +191,10 @@ function CreatePage() {
               <Switch id="vertical" checked={vertical} onCheckedChange={setVertical} />
             </div>
             {error && duration > 0 && <p className="text-xs text-destructive">{error}</p>}
+            <div className="flex items-center justify-between gap-3">
+              <div><Label htmlFor="subtitles">Include edited subtitles</Label><p className="text-xs text-muted-foreground">MP4 subtitle track + SRT download</p></div>
+              <Switch id="subtitles" checked={subtitles} onCheckedChange={setSubtitles} />
+            </div>
             <Button size="lg" disabled={!!error} onClick={exportNow} className="w-full bg-brand shadow-glow"><Scissors /> Export clip</Button>
             <Button variant="outline" className="w-full" onClick={doReset}><RotateCcw /> Clear video & reset</Button>
             <p className="text-[11px] text-muted-foreground">Encoding runs on your computer, so it takes roughly 1–3× the clip's length. Keep this tab open.</p>
@@ -161,6 +202,12 @@ function CreatePage() {
         </div>
       )}
       <input ref={inputRef} type="file" accept="video/*" className="hidden" data-testid="file-input" onChange={(e) => pick(e.target.files?.[0])} />
+
+      {video && <BestMoments vertical={vertical} subtitles={subtitles} onPreview={(a, b) => {
+        const player = videoRef.current; if (!player) return;
+        player.currentTime = a; previewEnd.current = b; player.scrollIntoView({ block: "center", behavior: "smooth" });
+        void player.play().catch(() => toast.error("Press Play on the video to preview this moment."));
+      }} />}
 
       {video && (
         <div>
