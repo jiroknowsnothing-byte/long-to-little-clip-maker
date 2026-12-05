@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Cpu, Link2, Loader2, RotateCcw, Scissors, UploadCloud, X } from "lucide-react";
+import { CheckCircle2, Cpu, Loader2, RotateCcw, Scissors, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { useClipStore, formatBytes } from "@/lib/clip-store";
 import { formatTime, parseTime, validateRange } from "@/lib/clip-range";
 import { BestMoments } from "@/components/cf/BestMoments";
 import { SubtitleTrack } from "@/components/cf/SubtitleTrack";
-import { fetchVideoUrl } from "@/lib/video-url";
+import { VideoUrlImport } from "@/components/cf/VideoUrlImport";
 
 export const Route = createFileRoute("/dashboard/create")({
   head: () => ({
@@ -56,12 +56,7 @@ function CreatePage() {
   const [engine, setEngine] = useState<EngineState>("idle");
   const [engineError, setEngineError] = useState("");
   const [subtitles, setSubtitles] = useState(true);
-  const [videoUrl, setVideoUrl] = useState("");
-  const [urlBusy, setUrlBusy] = useState(false);
-  const [urlError, setUrlError] = useState("");
-  const urlAbort = useRef<AbortController | null>(null);
   const previewEnd = useRef<number | null>(null);
-  useEffect(() => () => urlAbort.current?.abort(), []);
 
   const duration = video?.duration ?? 0;
   const [start, end] = range;
@@ -79,20 +74,8 @@ function CreatePage() {
   const pick = (f: File | undefined) => {
     if (!f) return;
     if (!f.type.startsWith("video/")) { toast.error("Please choose a video file (MP4, MOV, WebM)."); return; }
-    urlAbort.current?.abort(); setUrlError(""); previewEnd.current = null;
+    previewEnd.current = null;
     setVideo(f); setRange([0, 0]); warmEngine();
-  };
-
-  const loadUrl = async () => {
-    if (urlBusy) return;
-    setUrlBusy(true); setUrlError("");
-    const controller = new AbortController(); urlAbort.current = controller;
-    const timeout = setTimeout(() => controller.abort(), 120000);
-    try {
-      const file = await fetchVideoUrl(videoUrl, controller.signal);
-      if (!controller.signal.aborted) pick(file);
-    } catch (e) { setUrlError(e instanceof Error ? e.message : String(e)); }
-    finally { clearTimeout(timeout); setUrlBusy(false); }
   };
 
   const onMeta = () => {
@@ -111,7 +94,7 @@ function CreatePage() {
     toast.success("Clip added to the export queue.");
   };
 
-  const doReset = () => { urlAbort.current?.abort(); previewEnd.current = null; reset(); setRange([0, 0]); if (inputRef.current) inputRef.current.value = ""; };
+  const doReset = () => { previewEnd.current = null; reset(); setRange([0, 0]); if (inputRef.current) inputRef.current.value = ""; };
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -150,16 +133,7 @@ function CreatePage() {
           <p className="font-medium">Drag & drop your video here</p>
           <p className="mt-1 text-sm text-muted-foreground">or click to browse · MP4, MOV, WebM · best under ~1 GB</p>
         </div>
-        <form className="space-y-2 border-t pt-4" onSubmit={(e) => { e.preventDefault(); void loadUrl(); }}>
-          <Label htmlFor="video-url">Or paste a direct video URL</Label>
-          <div className="flex flex-wrap gap-2">
-            <Input id="video-url" type="url" placeholder="https://example.com/video.mp4" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} disabled={urlBusy} className="min-w-0 flex-1" required />
-            <Button type="submit" disabled={urlBusy || !videoUrl.trim()}>{urlBusy ? <Loader2 className="animate-spin" /> : <Link2 />}{urlBusy ? "Downloading…" : "Open URL"}</Button>
-            {urlBusy && <Button type="button" variant="outline" onClick={() => urlAbort.current?.abort()}><X /> Cancel</Button>}
-          </div>
-          <p className="text-xs text-muted-foreground">Public HTTPS video files only. The host must permit browser access. No YouTube pages, login, DRM, paywalls or streaming playlists.</p>
-          {urlError && <p role="alert" className="break-words text-sm text-destructive">{urlError}</p>}
-        </form>
+        <VideoUrlImport onVideo={pick} onUpload={() => inputRef.current?.click()} />
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

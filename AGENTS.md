@@ -36,3 +36,4 @@ use the editor.
 - Rank transcript passages with a real zero-shot classifier and preserve recognised sentence boundaries; why: scores must come from model inference, not fabricated analytics.
 - Export edited captions as MP4 soft subtitle tracks, browser VTT previews and SRT downloads; why: FFmpeg's default core lacks fonts for reliable burned-in subtitles.
 - Prerender every content route and deploy only client HTML/assets to static hosts; why: static hosting must not require the generated build-time server bundle.
+- Isolate link importing in a browser-only panel; recognise YouTube IDs locally, request official oEmbed metadata opportunistically, and use an opt-in official embed without fetching media or captions; why: static hosting and platform permissions must remain intact.
